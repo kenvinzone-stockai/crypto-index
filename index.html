@@ -416,36 +416,66 @@ document.querySelectorAll('a,button').forEach(el=>{
   el.addEventListener('mouseleave',()=>document.body.classList.remove('cursor-hover'));
 });
 
-// ── Mock data ──
-const COINS = [
-  {rank:1, icon:'₿', name:'Bitcoin',   sym:'BTC',  price:67420, chg24:2.84,  mc:'1.33T', dom:54.2, trend:[62,63,65,66,64,67,67.4]},
-  {rank:2, icon:'Ξ', name:'Ethereum',  sym:'ETH',  price:3520,  chg24:1.92,  mc:'423B',  dom:16.1, trend:[3.2,3.3,3.4,3.3,3.5,3.5,3.52]},
-  {rank:3, icon:'◎', name:'Solana',    sym:'SOL',  price:178,   chg24:-1.14, mc:'82B',   dom:3.1,  trend:[185,182,180,176,179,177,178]},
-  {rank:4, icon:'⬡', name:'BNB',       sym:'BNB',  price:592,   chg24:0.78,  mc:'86B',   dom:3.3,  trend:[580,582,588,591,589,591,592]},
-  {rank:5, icon:'✕', name:'XRP',       sym:'XRP',  price:0.54,  chg24:-2.30, mc:'30B',   dom:1.1,  trend:[0.57,0.56,0.55,0.55,0.54,0.53,0.54]},
-  {rank:6, icon:'●', name:'Cardano',   sym:'ADA',  price:0.48,  chg24:3.15,  mc:'17B',   dom:0.6,  trend:[0.43,0.44,0.45,0.46,0.47,0.47,0.48]},
-  {rank:7, icon:'◆', name:'Avalanche', sym:'AVAX', price:38.2,  chg24:4.20,  mc:'16B',   dom:0.6,  trend:[34,35,36,37,37.5,38,38.2]},
-  {rank:8, icon:'⬢', name:'Polkadot',  sym:'DOT',  price:7.85,  chg24:-0.55, mc:'11B',   dom:0.4,  trend:[8.1,8.0,7.95,7.9,7.88,7.87,7.85]},
+// ── Helpers ──
+function formatPrice(p){
+  if(p>=1000)return p.toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:0});
+  if(p>=1)return p.toFixed(2);
+  return p.toFixed(4);
+}
+function formatMc(n){
+  if(n>=1e12)return(n/1e12).toFixed(2)+'T';
+  if(n>=1e9)return(n/1e9).toFixed(0)+'B';
+  if(n>=1e6)return(n/1e6).toFixed(0)+'M';
+  return n.toFixed(0);
+}
+
+// ── Fallback data (hiển thị ngay, sẽ được thay bởi API) ──
+let COINS = [
+  {rank:1,icon:'₿',name:'Bitcoin',  sym:'BTC', price:67420,chg24:2.84, mc:'1.33T',dom:54.2,trend:[62000,63000,65000,66000,64000,67000,67420]},
+  {rank:2,icon:'Ξ',name:'Ethereum', sym:'ETH', price:3520, chg24:1.92, mc:'423B', dom:16.1,trend:[3200,3300,3400,3300,3500,3500,3520]},
+  {rank:3,icon:'◎',name:'Solana',   sym:'SOL', price:178,  chg24:-1.14,mc:'82B',  dom:3.1, trend:[185,182,180,176,179,177,178]},
+  {rank:4,icon:'⬡',name:'BNB',      sym:'BNB', price:592,  chg24:0.78, mc:'86B',  dom:3.3, trend:[580,582,588,591,589,591,592]},
+  {rank:5,icon:'✕',name:'XRP',      sym:'XRP', price:0.54, chg24:-2.30,mc:'30B',  dom:1.1, trend:[0.57,0.56,0.55,0.55,0.54,0.53,0.54]},
+  {rank:6,icon:'●',name:'Cardano',  sym:'ADA', price:0.48, chg24:3.15, mc:'17B',  dom:0.6, trend:[0.43,0.44,0.45,0.46,0.47,0.47,0.48]},
+  {rank:7,icon:'◆',name:'Avalanche',sym:'AVAX',price:38.2, chg24:4.20, mc:'16B',  dom:0.6, trend:[34,35,36,37,37.5,38,38.2]},
+  {rank:8,icon:'⬢',name:'Polkadot', sym:'DOT', price:7.85, chg24:-0.55,mc:'11B',  dom:0.4, trend:[8.1,8.0,7.95,7.9,7.88,7.87,7.85]},
 ];
 
-// ── Ticker ──
-const tickerData = COINS.map(c=>({sym:c.sym, price:c.price, chg:c.chg24}));
+// ── Render Ticker ──
 function buildTicker(){
-  const arr=[...tickerData,...tickerData];
-  return arr.map(t=>`
+  document.getElementById('ticker').innerHTML=[...COINS,...COINS].map(c=>`
     <span class="ticker-item">
-      <span class="ticker-sym">${t.sym}</span>
-      <span class="ticker-price">$${formatPrice(t.price)}</span>
-      <span class="${t.chg>=0?'ticker-up':'ticker-dn'}">${t.chg>=0?'▲':'▼'}${Math.abs(t.chg).toFixed(2)}%</span>
+      <span class="ticker-sym">${c.sym}</span>
+      <span class="ticker-price">$${formatPrice(c.price)}</span>
+      <span class="${c.chg24>=0?'ticker-up':'ticker-dn'}">${c.chg24>=0?'▲':'▼'}${Math.abs(c.chg24).toFixed(2)}%</span>
       <span class="ticker-sep">|</span>
     </span>`).join('');
 }
-document.getElementById('ticker').innerHTML=buildTicker();
-function formatPrice(p){return p>=1000?p.toLocaleString('en-US',{minimumFractionDigits:0}):p>=1?p.toFixed(2):p.toFixed(4);}
 
-// ── Coin Table ──
+// ── Sparklines ──
+function drawSparklines(){
+  COINS.forEach(c=>{
+    const el=document.getElementById('sp'+c.rank);
+    if(!el)return;
+    const ctx=el.getContext('2d'),d=c.trend,w=80,h=28;
+    const mn=Math.min(...d),mx=Math.max(...d),rng=mx-mn||1;
+    const xs=d.map((_,i)=>i/(d.length-1)*w);
+    const ys=d.map(v=>h-(v-mn)/rng*(h-4)-2);
+    const up=d[d.length-1]>=d[0],col=up?'#00ffaa':'#ff5577';
+    ctx.clearRect(0,0,w,h);
+    ctx.beginPath();xs.forEach((x,i)=>i?ctx.lineTo(x,ys[i]):ctx.moveTo(x,ys[i]));
+    ctx.strokeStyle=col;ctx.lineWidth=1.5;ctx.stroke();
+    ctx.lineTo(w,h);ctx.lineTo(0,h);ctx.closePath();
+    const g=ctx.createLinearGradient(0,0,0,h);
+    g.addColorStop(0,up?'rgba(0,255,170,.25)':'rgba(255,85,119,.25)');
+    g.addColorStop(1,'transparent');
+    ctx.fillStyle=g;ctx.fill();
+  });
+}
+
+// ── Render Table ──
 function buildTable(){
-  return COINS.map(c=>`
+  document.getElementById('coin-table').innerHTML=COINS.map(c=>`
     <tr>
       <td><div class="coin-cell">
         <div class="coin-icon">${c.icon}</div>
@@ -457,118 +487,168 @@ function buildTable(){
       <td><canvas class="sparkline" id="sp${c.rank}" width="80" height="28"></canvas></td>
       <td><div class="bar-wrap"><span style="font-size:.7rem;color:var(--dim)">${c.dom}%</span><div class="dom-bar"><div class="dom-fill" style="width:${Math.min(c.dom*1.5,100)}%"></div></div></div></td>
     </tr>`).join('');
+  drawSparklines();
 }
-document.getElementById('coin-table').innerHTML=buildTable();
 
-// Sparklines
-COINS.forEach(c=>{
-  const el=document.getElementById('sp'+c.rank);
-  if(!el)return;
-  const ctx=el.getContext('2d');
-  const d=c.trend; const w=80,h=28;
-  const mn=Math.min(...d),mx=Math.max(...d),rng=mx-mn||1;
-  const xs=d.map((_,i)=>i/(d.length-1)*w);
-  const ys=d.map(v=>h-(v-mn)/rng*(h-4)-2);
-  const up=d[d.length-1]>=d[0];
-  const col=up?'#00ffaa':'#ff5577';
-  ctx.beginPath();
-  xs.forEach((x,i)=>i?ctx.lineTo(x,ys[i]):ctx.moveTo(x,ys[i]));
-  ctx.strokeStyle=col; ctx.lineWidth=1.5; ctx.stroke();
-  ctx.lineTo(w,h); ctx.lineTo(0,h); ctx.closePath();
-  const g=ctx.createLinearGradient(0,0,0,h);
-  g.addColorStop(0,up?'rgba(0,255,170,.25)':'rgba(255,85,119,.25)');
-  g.addColorStop(1,'transparent');
-  ctx.fillStyle=g; ctx.fill();
-});
+// Initial render với fallback data
+buildTicker();
+buildTable();
 
-// ── BTC Chart ──
-(function(){
-  const canvas=document.getElementById('btcChart');
-  const ctx=canvas.getContext('2d');
-  const W=canvas.offsetWidth||900, H=280;
-  canvas.width=W; canvas.height=H;
+// ── BTC Chart (module-level state để có thể reseed từ API) ──
+let btcBasePrice=COINS[0].price;
+let btcChartPts=[],btcAnimPts=[],btcIdx=2,btcCtx,btcW,btcH;
 
-  let pts=[];
-  let base=67420;
-  for(let i=0;i<120;i++){base+=( Math.random()-.48)*800; pts.push(Math.max(60000,base));}
-  let animPts=[...pts.slice(0,2)];
-  let idx=2;
-
-  function drawChart(){
-    ctx.clearRect(0,0,W,H);
-    const mn=Math.min(...animPts)-500, mx=Math.max(...animPts)+500, rng=mx-mn||1;
-    const toX=i=>i/(animPts.length-1||1)*(W-40)+20;
-    const toY=v=>H-20-(v-mn)/rng*(H-40);
-
-    // Grid lines
-    ctx.strokeStyle='rgba(255,115,0,.07)'; ctx.lineWidth=1;
-    [0.25,0.5,0.75].forEach(f=>{
-      ctx.beginPath(); ctx.moveTo(20,f*H); ctx.lineTo(W-20,f*H); ctx.stroke();
-    });
-
-    // Fill gradient
-    ctx.beginPath();
-    animPts.forEach((v,i)=>i?ctx.lineTo(toX(i),toY(v)):ctx.moveTo(toX(i),toY(v)));
-    ctx.lineTo(toX(animPts.length-1),H); ctx.lineTo(20,H); ctx.closePath();
-    const g=ctx.createLinearGradient(0,0,0,H);
-    g.addColorStop(0,'rgba(255,115,0,.22)'); g.addColorStop(1,'transparent');
-    ctx.fillStyle=g; ctx.fill();
-
-    // Line
-    ctx.beginPath();
-    animPts.forEach((v,i)=>i?ctx.lineTo(toX(i),toY(v)):ctx.moveTo(toX(i),toY(v)));
-    ctx.strokeStyle='#ff7300'; ctx.lineWidth=2; ctx.stroke();
-
-    // Last dot
-    if(animPts.length>1){
-      const lx=toX(animPts.length-1), ly=toY(animPts[animPts.length-1]);
-      ctx.beginPath(); ctx.arc(lx,ly,4,0,Math.PI*2);
-      ctx.fillStyle='#ff7300'; ctx.fill();
-      ctx.beginPath(); ctx.arc(lx,ly,8,0,Math.PI*2);
-      ctx.strokeStyle='rgba(255,115,0,.4)'; ctx.lineWidth=1.5; ctx.stroke();
-    }
+function seedBtcChart(basePrice,sparkline){
+  if(sparkline&&sparkline.length>10){
+    const step=sparkline.length/120;
+    btcChartPts=Array.from({length:120},(_,i)=>sparkline[Math.min(Math.floor(i*step),sparkline.length-1)]);
+  }else{
+    btcChartPts=[];let b=basePrice;
+    for(let i=0;i<120;i++){b+=(Math.random()-.48)*basePrice*0.005;btcChartPts.push(Math.max(basePrice*0.88,b));}
   }
+  btcAnimPts=[...btcChartPts.slice(0,2)];btcIdx=2;
+}
 
+function drawBtcChart(){
+  btcCtx.clearRect(0,0,btcW,btcH);
+  const mn=Math.min(...btcAnimPts)-btcBasePrice*0.005,mx=Math.max(...btcAnimPts)+btcBasePrice*0.005,rng=mx-mn||1;
+  const toX=i=>i/(btcAnimPts.length-1||1)*(btcW-40)+20;
+  const toY=v=>btcH-20-(v-mn)/rng*(btcH-40);
+  btcCtx.strokeStyle='rgba(255,115,0,.07)';btcCtx.lineWidth=1;
+  [0.25,0.5,0.75].forEach(f=>{btcCtx.beginPath();btcCtx.moveTo(20,f*btcH);btcCtx.lineTo(btcW-20,f*btcH);btcCtx.stroke();});
+  btcCtx.beginPath();
+  btcAnimPts.forEach((v,i)=>i?btcCtx.lineTo(toX(i),toY(v)):btcCtx.moveTo(toX(i),toY(v)));
+  btcCtx.lineTo(toX(btcAnimPts.length-1),btcH);btcCtx.lineTo(20,btcH);btcCtx.closePath();
+  const g=btcCtx.createLinearGradient(0,0,0,btcH);
+  g.addColorStop(0,'rgba(255,115,0,.22)');g.addColorStop(1,'transparent');
+  btcCtx.fillStyle=g;btcCtx.fill();
+  btcCtx.beginPath();
+  btcAnimPts.forEach((v,i)=>i?btcCtx.lineTo(toX(i),toY(v)):btcCtx.moveTo(toX(i),toY(v)));
+  btcCtx.strokeStyle='#ff7300';btcCtx.lineWidth=2;btcCtx.stroke();
+  if(btcAnimPts.length>1){
+    const lx=toX(btcAnimPts.length-1),ly=toY(btcAnimPts[btcAnimPts.length-1]);
+    btcCtx.beginPath();btcCtx.arc(lx,ly,4,0,Math.PI*2);btcCtx.fillStyle='#ff7300';btcCtx.fill();
+    btcCtx.beginPath();btcCtx.arc(lx,ly,8,0,Math.PI*2);btcCtx.strokeStyle='rgba(255,115,0,.4)';btcCtx.lineWidth=1.5;btcCtx.stroke();
+  }
+}
+
+(function initChart(){
+  const canvas=document.getElementById('btcChart');
+  btcCtx=canvas.getContext('2d');
+  btcW=canvas.offsetWidth||900;btcH=280;
+  canvas.width=btcW;canvas.height=btcH;
+  seedBtcChart(btcBasePrice,null);
   function animate(){
-    if(idx<pts.length){ animPts.push(pts[idx++]); drawChart(); }
-    else { idx=2; animPts=pts.slice(0,2); }
+    if(btcIdx<btcChartPts.length){btcAnimPts.push(btcChartPts[btcIdx++]);drawBtcChart();}
+    else{btcIdx=2;btcAnimPts=btcChartPts.slice(0,2);}
     requestAnimationFrame(()=>setTimeout(animate,30));
   }
   animate();
 })();
 
-// ── Fear & Greed Meter ──
+// ── Meters ──
 function drawArcMeter(canvasId,value,color,bg){
   const c=document.getElementById(canvasId);
   const ctx=c.getContext('2d');
   const w=220,h=130,cx=110,cy=115,r=90;
   ctx.clearRect(0,0,w,h);
-  // BG arc
-  ctx.beginPath(); ctx.arc(cx,cy,r,Math.PI,0,false);
-  ctx.strokeStyle=bg||'rgba(255,255,255,.07)'; ctx.lineWidth=14; ctx.stroke();
-  // Value arc
+  ctx.beginPath();ctx.arc(cx,cy,r,Math.PI,0,false);
+  ctx.strokeStyle=bg||'rgba(255,255,255,.07)';ctx.lineWidth=14;ctx.stroke();
   const angle=Math.PI*(value/100);
-  ctx.beginPath(); ctx.arc(cx,cy,r,Math.PI,Math.PI+angle,false);
-  ctx.strokeStyle=color; ctx.lineWidth=14;
-  ctx.shadowColor=color; ctx.shadowBlur=12; ctx.stroke();
-  ctx.shadowBlur=0;
-  // Tick marks
+  ctx.beginPath();ctx.arc(cx,cy,r,Math.PI,Math.PI+angle,false);
+  ctx.strokeStyle=color;ctx.lineWidth=14;ctx.shadowColor=color;ctx.shadowBlur=12;ctx.stroke();ctx.shadowBlur=0;
   for(let i=0;i<=10;i++){
-    const a=Math.PI+i*(Math.PI/10);
-    const inner=r-10, outer=r+2;
-    ctx.beginPath();
-    ctx.moveTo(cx+Math.cos(a)*inner,cy+Math.sin(a)*inner);
+    const a=Math.PI+i*(Math.PI/10),inner=r-10,outer=r+2;
+    ctx.beginPath();ctx.moveTo(cx+Math.cos(a)*inner,cy+Math.sin(a)*inner);
     ctx.lineTo(cx+Math.cos(a)*outer,cy+Math.sin(a)*outer);
-    ctx.strokeStyle='rgba(255,255,255,.15)'; ctx.lineWidth=1; ctx.stroke();
+    ctx.strokeStyle='rgba(255,255,255,.15)';ctx.lineWidth=1;ctx.stroke();
+  }
+}
+function updateFGMeter(v){
+  const col=v>=60?'#ffaa00':v>=40?'#ff7300':'#ff3300';
+  drawArcMeter('fgMeter',v,col,'rgba(255,115,0,.08)');
+  document.getElementById('fg-val').textContent=v;
+  document.getElementById('fg-label').textContent=v>=80?'EXTREME GREED':v>=60?'GREED':v>=40?'NEUTRAL':v>=20?'FEAR':'EXTREME FEAR';
+}
+// Initial meters với fallback
+updateFGMeter(72);
+drawArcMeter('domMeter',54.2,'#ff7300','rgba(255,115,0,.08)');
+
+// ── LIVE API: CoinGecko + Fear & Greed Index ──
+async function fetchCryptoPrices(){
+  try{
+    const [mktRes,globalRes,fgRes]=await Promise.all([
+      fetch('https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=bitcoin,ethereum,solana,binancecoin,ripple,cardano,avalanche-2,polkadot&order=market_cap_desc&per_page=8&sparkline=true'),
+      fetch('https://api.coingecko.com/api/v3/global'),
+      fetch('https://api.alternative.me/fng/?limit=1')
+    ]);
+    if(!mktRes.ok||!globalRes.ok)throw new Error('HTTP '+mktRes.status);
+    const mkt=await mktRes.json();
+    const glob=await globalRes.json();
+    const fg=await fgRes.json();
+
+    const iconMap={bitcoin:'₿',ethereum:'Ξ',solana:'◎',binancecoin:'⬡',ripple:'✕',cardano:'●','avalanche-2':'◆',polkadot:'⬢'};
+    const totalMc=glob.data.total_market_cap.usd;
+    const btcDom=glob.data.market_cap_percentage.btc;
+    const vol24=glob.data.total_volume.usd;
+
+    // Xây dựng COINS từ dữ liệu thực
+    COINS=mkt.map((c,i)=>{
+      const sp=c.sparkline_in_7d?.price||[];
+      const step=Math.max(1,Math.floor(sp.length/7));
+      const trend=[0,1,2,3,4,5,6].map(j=>sp[Math.min(j*step,sp.length-1)]||c.current_price);
+      return{rank:i+1,icon:iconMap[c.id]||'●',name:c.name,sym:c.symbol.toUpperCase(),
+        price:c.current_price,chg24:c.price_change_percentage_24h||0,
+        mc:formatMc(c.market_cap),dom:parseFloat((c.market_cap/totalMc*100).toFixed(1)),trend};
+    });
+
+    // Cập nhật KPI header
+    document.getElementById('kpi-mc').textContent='$'+formatMc(totalMc);
+    document.getElementById('kpi-btcd').textContent=btcDom.toFixed(1)+'%';
+    document.getElementById('kpi-vol').textContent='$'+formatMc(vol24);
+
+    // Cập nhật BTC price box
+    btcBasePrice=COINS[0].price;
+    document.getElementById('btc-price').textContent='$'+formatPrice(btcBasePrice);
+    const bc=COINS[0].chg24;
+    const bce=document.getElementById('btc-chg');
+    bce.textContent=(bc>=0?'▲ +':'▼ ')+Math.abs(bc).toFixed(2)+'%';
+    bce.className='chart-change '+(bc>=0?'up-badge':'dn-badge');
+
+    // Reseed BTC chart với sparkline 168h thực
+    const btcSpark=mkt[0]?.sparkline_in_7d?.price;
+    if(btcSpark&&btcSpark.length>10)seedBtcChart(btcBasePrice,btcSpark);
+
+    // Fear & Greed + Dominance meters
+    const fgVal=parseInt(fg.data[0].value);
+    updateFGMeter(fgVal);
+    drawArcMeter('domMeter',btcDom,'#ff7300','rgba(255,115,0,.08)');
+    document.getElementById('dom-val').textContent=btcDom.toFixed(1)+'%';
+
+    // Rebuild UI với dữ liệu thực
+    buildTicker();
+    buildTable();
+    console.log('[CRYPTO-INDEX] ✓ Live data — BTC $'+formatPrice(btcBasePrice)+' | F&G '+fgVal+' | MC $'+formatMc(totalMc));
+  }catch(e){
+    console.warn('[CRYPTO-INDEX] API không khả dụng, dùng dữ liệu fallback: '+e.message);
   }
 }
 
-const fgVal=72;
-drawArcMeter('fgMeter',fgVal,fgVal>=60?'#ffaa00':fgVal>=40?'#ff7300':'#ff3300','rgba(255,115,0,.08)');
-document.getElementById('fg-val').textContent=fgVal;
-document.getElementById('fg-label').textContent=fgVal>=80?'EXTREME GREED':fgVal>=60?'GREED':fgVal>=40?'NEUTRAL':fgVal>=20?'FEAR':'EXTREME FEAR';
+// Gọi ngay khi load + refresh mỗi 60 giây
+fetchCryptoPrices();
+setInterval(fetchCryptoPrices,60000);
 
-drawArcMeter('domMeter',54.2,'#ff7300','rgba(255,115,0,.08)');
+// ── Micro-tick BTC (giữa các lần refresh API) ──
+setInterval(()=>{
+  const el=document.getElementById('btc-price');
+  const cur=parseFloat(el.textContent.replace(/[^0-9.]/g,''))||btcBasePrice;
+  const delta=Math.round((Math.random()-.49)*180);
+  el.textContent='$'+Math.round(cur+delta).toLocaleString('en-US');
+  const chgEl=document.getElementById('btc-chg');
+  const pct=(delta/cur*100).toFixed(2);
+  chgEl.textContent=(delta>=0?'▲ +':'▼ ')+Math.abs(pct)+'%';
+  chgEl.className='chart-change '+(delta>=0?'up-badge':'dn-badge');
+},3000);
 
 // ── Chart tabs ──
 document.querySelectorAll('.chart-tab').forEach(btn=>{
@@ -577,19 +657,6 @@ document.querySelectorAll('.chart-tab').forEach(btn=>{
     btn.classList.add('active');
   });
 });
-
-// ── KPI ticker animation ──
-setInterval(()=>{
-  const el=document.getElementById('btc-price');
-  const cur=parseInt(el.textContent.replace(/[^0-9]/g,''));
-  const delta=Math.round((Math.random()-.49)*200);
-  const nv=cur+delta;
-  el.textContent='$'+nv.toLocaleString('en-US');
-  const chgEl=document.getElementById('btc-chg');
-  const pct=(delta/cur*100).toFixed(2);
-  chgEl.textContent=(delta>=0?'▲ +':'▼ ')+pct+'%';
-  chgEl.className='chart-change '+(delta>=0?'up-badge':'dn-badge');
-},3000);
 
 // ── Smooth scroll ──
 document.querySelectorAll('a[href^="#"]').forEach(a=>{
